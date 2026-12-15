@@ -21,8 +21,8 @@ window.R4_I18N = {
       },
       navSub: {
         en: "Vibration • Air Waves",
-        ml: "ശബ്ദം = വായുവിലെ പ്രകമ്പനം",
-        dual: "ശബ്ദം = വായുവിലെ പ്രകമ്പനം"
+        ml: "ശബ്ദം = വായുവിലെ കമ്പനം",
+        dual: "ശബ്ദം = വായുവിലെ കമ്പനം"
       },
       kicker: {
         en: "00 / 08 • FUNDAMENTALS • R4 ACOUSTICS",
@@ -36,10 +36,10 @@ window.R4_I18N = {
       },
       subtitle: {
         en: "Electrical audio signals move the voice coil and cone back and forth, compressing and expanding air molecules into sound waves.",
-        ml: "ശബ്ദം = വായുവിലെ പ്രകമ്പനം. സ്പീക്കർ കോൺ മുന്നോട്ടും പിന്നോട്ടും ചലിക്കുമ്പോൾ വായുവിൽ കമ്പനങ്ങൾ (Compression & Rarefaction) ഉണ്ടാകുന്നു.",
+        ml: "ശബ്ദം = വായുവിലെ കമ്പനം. സ്പീക്കർ കോൺ മുന്നോട്ടും പിന്നോട്ടും ചലിക്കുമ്പോൾ വായുവിൽ കമ്പനങ്ങൾ (Compression & Rarefaction) ഉണ്ടാകുന്നു.",
         dual: "Sound = Vibration in air. Speaker cone vibration creates alternating air compressions and rarefactions that travel to your ears."
       },
-      mlLine: "ശബ്ദം = വായുവിലെ പ്രകമ്പനം • അടിസ്ഥാനത്തിൽ നിന്ന് പ്രായോഗിക കാര്യങ്ങളിലേക്ക്",
+      mlLine: "ശബ്ദം = വായുവിലെ കമ്പനം • അടിസ്ഥാനത്തിൽ നിന്ന് പ്രായോഗിക കാര്യങ്ങളിലേക്ക്",
       notes: [
         {
           type: "tip",
@@ -95,10 +95,10 @@ window.R4_I18N = {
       },
       subtitle: {
         en: "Frequency is the number of vibrations (cycles) per second, measured in Hertz (Hz). Humans normally hear from 20 Hz to 20,000 Hz.",
-        ml: "ഒരു സെക്കൻഡിലെ പ്രകമ്പനങ്ങളുടെ എണ്ണമാണ് Frequency. ഇത് അളക്കുന്ന യൂണിറ്റ് Hz (Hertz) ആണ്. മനുഷ്യർക്ക് സാധാരണ കേൾക്കാവുന്ന പരിധി 20 Hz – 20,000 Hz ആണ്.",
+        ml: "ഒരു സെക്കൻഡിലെ കമ്പനങ്ങളുടെ എണ്ണമാണ് Frequency. ഇത് അളക്കുന്ന യൂണിറ്റ് Hz (Hertz) ആണ്. മനുഷ്യർക്ക് സാധാരണ കേൾക്കാവുന്ന പരിധി 20 Hz – 20,000 Hz ആണ്.",
         dual: "Frequency = number of vibrations per second (Hz). Normal human hearing spans 20 Hz (deep bass) to 20,000 Hz (treble)."
       },
-      mlLine: "ഒരു സെക്കൻഡിലെ പ്രകമ്പനങ്ങളുടെ എണ്ണമാണ് Frequency • മനുഷ്യർക്ക് സാധാരണ കേൾക്കാവുന്ന പരിധി: 20 Hz – 20,000 Hz",
+      mlLine: "ഒരു സെക്കൻഡിലെ കമ്പനങ്ങളുടെ എണ്ണമാണ് Frequency • മനുഷ്യർക്ക് സാധാരണ കേൾക്കാവുന്ന പരിധി: 20 Hz – 20,000 Hz",
       notes: [
         {
           type: "tip",

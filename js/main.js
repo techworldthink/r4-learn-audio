@@ -9,7 +9,7 @@
     paused: false,
     audioOn: false,
     studioMode: false,
-    sidebarCollapsed: false
+    sidebarCollapsed: window.innerWidth <= 900
   };
 
   let activeSim = null;
@@ -55,6 +55,10 @@
     navEl.querySelectorAll(".nav-item").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectModule(Number(btn.dataset.idx));
+        if (window.innerWidth <= 900) {
+          state.sidebarCollapsed = true;
+          appShell.classList.add("sidebar-collapsed");
+        }
       });
     });
   }
@@ -189,6 +193,14 @@
     appShell.classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
   });
 
+  const backdropEl = document.getElementById("sidebar-backdrop");
+  if (backdropEl) {
+    backdropEl.addEventListener("click", () => {
+      state.sidebarCollapsed = true;
+      appShell.classList.add("sidebar-collapsed");
+    });
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
     if (e.key === "ArrowRight") {
@@ -219,6 +231,7 @@
   // Initialize from URL hash if present
   const hashId = window.location.hash.replace("#", "");
   const startIdx = modules.findIndex((m) => m.id === hashId);
+  appShell.classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
   // Set initial dual button active
   document.querySelectorAll(".lang-switch .seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.lang === state.lang);

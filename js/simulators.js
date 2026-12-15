@@ -6,6 +6,23 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
+  function drawWrappedText(ctx, text, x, y, maxW, lineH) {
+    const words = text.split(" ");
+    let line = "";
+    let cy = y;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + " " + words[i] : words[i];
+      if (ctx.measureText(test).width > maxW && line) {
+        ctx.fillText(line, x, cy);
+        line = words[i];
+        cy += lineH;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, x, cy);
+  }
+
   function formatHz(hz) {
     if (hz >= 1000) {
       const k = hz / 1000;
@@ -416,12 +433,13 @@
         const coneOffset = Math.sin(state.phase) * 14 * state.amp * freqScale;
 
         // Wave spatial frequency
+        const compactAir = aw < 430;
         const cyclesVisible = 1.5 + Math.log2(state.freq / 20) * 1.15;
-        const waveStart = 148;
-        const waveW = aw - waveStart - 16;
+        const waveStart = compactAir ? 108 : 148;
+        const waveW = aw - waveStart - 14;
 
         // Draw subtle compression shading bands behind particles
-        for (let px = waveStart; px < aw - 16; px += 4) {
+        for (let px = waveStart; px < aw - 14; px += 4) {
           const norm = (px - waveStart) / waveW;
           const pressure = Math.sin(state.phase - norm * cyclesVisible * TAU);
           if (pressure > 0) {
@@ -453,10 +471,10 @@
 
         // Labels for Compression / Rarefaction
         actx.fillStyle = "rgba(226,232,240,0.65)";
-        actx.font = "11px 'JetBrains Mono', monospace";
-        actx.fillText("Air Molecules (Compression / Rarefaction)", waveStart + 6, 18);
+        actx.font = compactAir ? "10px 'JetBrains Mono', monospace" : "11px 'JetBrains Mono', monospace";
+        actx.fillText(compactAir ? "Air Compression / Rarefaction" : "Air Molecules (Compression / Rarefaction)", waveStart + 4, 18);
 
-        drawSpeakerCutaway(actx, 82, ah / 2, 66, coneOffset, {
+        drawSpeakerCutaway(actx, compactAir ? 58 : 82, ah / 2, compactAir ? 48 : 66, coneOffset, {
           color: "#22d3ee",
           label: "Driver Cone"
         });
@@ -722,15 +740,16 @@
         // 2. Wave Comparison Canvas (50 Hz ref vs Selected freq)
         const { ctx: wctx, w: ww, h: wh } = setupCanvas(waveCanvas);
         wctx.clearRect(0, 0, ww, wh);
-        const wPadL = 135, wPadR = 20;
+        const narrowWave = ww < 460;
+        const wPadL = narrowWave ? 16 : 135, wPadR = 16;
         const wPlot = ww - wPadL - wPadR;
 
         // Top lane: 50 Hz Reference
-        const yTop = wh * 0.28;
+        const yTop = narrowWave ? wh * 0.30 : wh * 0.28;
         wctx.fillStyle = "#34d399";
         wctx.font = "600 12px 'JetBrains Mono', monospace";
         wctx.textAlign = "left";
-        wctx.fillText("50 Hz (Bass Ref)", 16, yTop + 4);
+        wctx.fillText("50 Hz (Bass Ref)", 16, narrowWave ? 18 : yTop + 4);
 
         wctx.strokeStyle = "rgba(52, 211, 153, 0.2)";
         wctx.beginPath();
@@ -744,16 +763,16 @@
         for (let i = 0; i <= 260; i++) {
           const t = i / 260;
           const x = wPadL + t * wPlot;
-          const y = yTop - Math.sin(t * 2 * TAU - state.phase) * (wh * 0.14);
+          const y = yTop - Math.sin(t * 2 * TAU - state.phase) * (wh * 0.13);
           if (i === 0) wctx.moveTo(x, y);
           else wctx.lineTo(x, y);
         }
         wctx.stroke();
 
         // Bottom lane: Selected Frequency
-        const yBot = wh * 0.72;
+        const yBot = narrowWave ? wh * 0.76 : wh * 0.72;
         wctx.fillStyle = "#22d3ee";
-        wctx.fillText(formatHz(state.freq), 16, yBot + 4);
+        wctx.fillText(formatHz(state.freq), 16, narrowWave ? wh * 0.56 : yBot + 4);
 
         wctx.strokeStyle = "rgba(34, 211, 238, 0.2)";
         wctx.beginPath();
@@ -923,22 +942,46 @@
           }
         }
 
-        // 1. Cones Canvas
+        // 1. Cones Canvas (4 columns on desktop, 2x2 grid on narrow phones)
+        const isMobileGrid = conesCanvas.getBoundingClientRect().width < 540;
+        const wrapEl = conesCanvas.parentElement;
+        if (wrapEl) {
+          const targetH = isMobileGrid ? "380px" : "230px";
+          if (wrapEl.style.height !== targetH) wrapEl.style.height = targetH;
+        }
         const { ctx: cctx, w: cw, h: ch } = setupCanvas(conesCanvas);
         cctx.clearRect(0, 0, cw, ch);
-        const colW = cw / 4;
+        const cols = isMobileGrid ? 2 : 4;
+        const rows = isMobileGrid ? 2 : 1;
+        const colW = cw / cols;
+        const rowH = ch / rows;
+
+        if (isMobileGrid) {
+          cctx.strokeStyle = "rgba(255,255,255,0.06)";
+          cctx.beginPath();
+          cctx.moveTo(colW, 12);
+          cctx.lineTo(colW, ch - 12);
+          cctx.moveTo(12, rowH);
+          cctx.lineTo(cw - 12, rowH);
+          cctx.stroke();
+        }
 
         drivers.forEach((d, idx) => {
-          const cx = colW * idx + colW * 0.52;
-          const cy = ch * 0.42;
+          const cIdx = idx % cols;
+          const rIdx = Math.floor(idx / cols);
+          const cellX = colW * cIdx;
+          const cellY = rowH * rIdx;
+          const drawSize = isMobileGrid ? Math.round(d.size * 0.72) : d.size;
+          const cx = cellX + colW * 0.52;
+          const cy = cellY + rowH * (isMobileGrid ? 0.36 : 0.42);
           const db = driverDb(d, state.freq);
           const normAmp = clamp(Math.pow(10, db / 20), 0.03, 1);
           const isLowForTiny = state.freq < d.fLo * 0.5;
-          const exc = Math.sin(state.phase) * (d.size * 0.24) * normAmp * (state.freq < 180 ? 1.25 : 0.7);
+          const exc = Math.sin(state.phase) * (drawSize * 0.24) * normAmp * (state.freq < 180 ? 1.25 : 0.7);
           const breakup = !d.tweeter && state.freq > d.fHi * 0.85 ? clamp((state.freq - d.fHi * 0.85) / d.fHi, 0, 0.9) : 0;
 
-          // Card divider
-          if (idx > 0) {
+          // Card divider (desktop)
+          if (!isMobileGrid && idx > 0) {
             cctx.strokeStyle = "rgba(255,255,255,0.06)";
             cctx.beginPath();
             cctx.moveTo(colW * idx, 14);
@@ -946,7 +989,7 @@
             cctx.stroke();
           }
 
-          drawSpeakerCutaway(cctx, cx, cy, d.size, exc, {
+          drawSpeakerCutaway(cctx, cx, cy, drawSize, exc, {
             color: d.color,
             label: d.name,
             subLabel: d.range,
@@ -956,20 +999,20 @@
             danger: d.tweeter && isLowForTiny
           });
 
-          // Output Meter Bar at bottom
-          const barW = Math.min(130, colW * 0.7);
-          const bx = colW * idx + (colW - barW) / 2;
-          const by = ch - 26;
+          // Output Meter Bar at bottom of cell
+          const barW = Math.min(130, colW * 0.72);
+          const bx = cellX + (colW - barW) / 2;
+          const by = cellY + rowH - (isMobileGrid ? 16 : 26);
           cctx.fillStyle = "rgba(255,255,255,0.08)";
-          cctx.fillRect(bx, by, barW, 8);
+          cctx.fillRect(bx, by, barW, 7);
           cctx.fillStyle = db > -6 ? d.color : "rgba(148,163,184,0.5)";
-          cctx.fillRect(bx, by, barW * normAmp, 8);
+          cctx.fillRect(bx, by, barW * normAmp, 7);
 
           cctx.fillStyle = db > -4 ? "#f1f5f9" : "#94a3b8";
           cctx.font = "600 10px 'JetBrains Mono', monospace";
           cctx.textAlign = "center";
-          const status = db > -3 ? "ACTIVE" : db > -10 ? "ROLL-OFF" : "ATTENUATED";
-          cctx.fillText(`${db.toFixed(1)} dB • ${status}`, colW * idx + colW / 2, by - 6);
+          const status = db > -3 ? "ACTIVE" : db > -10 ? "ROLL-OFF" : "LOW";
+          cctx.fillText(`${db.toFixed(1)} dB • ${status}`, cellX + colW / 2, by - 5);
         });
 
         // 2. Graph Canvas
@@ -1218,19 +1261,23 @@
         const { ctx: fctx, w: fw, h: fh } = setupCanvas(flowCanvas);
         fctx.clearRect(0, 0, fw, fh);
 
-        const inX = 56, inY = fh / 2;
-        const filterX = fw * 0.44;
-        const drvX = fw * 0.82;
+        const compactF = fw < 470;
+        const inW = compactF ? 66 : 86;
+        const inX0 = 10;
+        const inY = fh / 2;
+        const boxW = compactF ? 88 : 116;
+        const filterX = compactF ? fw * 0.45 : fw * 0.44;
+        const drvX = compactF ? fw - 44 : fw * 0.80;
 
         const branches = is3
           ? [
-              { label: "LOW-PASS", drv: "WOOFER", y: fh * 0.2, gain: lpGain, color: "#34d399", size: 32, tw: false },
-              { label: "BAND-PASS", drv: "MIDRANGE", y: fh * 0.5, gain: bpGain, color: "#fb923c", size: 26, tw: false },
-              { label: "HIGH-PASS", drv: "TWEETER", y: fh * 0.8, gain: hpGain, color: "#22d3ee", size: 20, tw: true }
+              { label: "LOW-PASS", drv: "WOOFER", y: fh * 0.2, gain: lpGain, color: "#34d399", size: compactF ? 22 : 32, tw: false },
+              { label: "BAND-PASS", drv: "MID", y: fh * 0.5, gain: bpGain, color: "#fb923c", size: compactF ? 18 : 26, tw: false },
+              { label: "HIGH-PASS", drv: "TWEETER", y: fh * 0.8, gain: hpGain, color: "#22d3ee", size: compactF ? 15 : 20, tw: true }
             ]
           : [
-              { label: "LOW-PASS", drv: "WOOFER", y: fh * 0.3, gain: lpGain, color: "#34d399", size: 36, tw: false },
-              { label: "HIGH-PASS", drv: "TWEETER", y: fh * 0.7, gain: hpGain, color: "#22d3ee", size: 22, tw: true }
+              { label: "LOW-PASS", drv: "WOOFER", y: fh * 0.3, gain: lpGain, color: "#34d399", size: compactF ? 25 : 36, tw: false },
+              { label: "HIGH-PASS", drv: "TWEETER", y: fh * 0.7, gain: hpGain, color: "#22d3ee", size: compactF ? 17 : 22, tw: true }
             ];
 
         // Input Box
@@ -1238,24 +1285,28 @@
         fctx.strokeStyle = "rgba(255,255,255,0.28)";
         fctx.lineWidth = 1.5;
         fctx.beginPath();
-        fctx.roundRect(14, inY - 26, 86, 52, 10);
+        fctx.roundRect(inX0, inY - 24, inW, 48, 10);
         fctx.fill();
         fctx.stroke();
         fctx.fillStyle = "#f1f5f9";
-        fctx.font = "700 11px 'Space Grotesk', sans-serif";
+        fctx.font = compactF ? "700 10px 'Space Grotesk', sans-serif" : "700 11px 'Space Grotesk', sans-serif";
         fctx.textAlign = "center";
-        fctx.fillText("AUDIO IN", 57, inY - 3);
+        fctx.fillText(compactF ? "IN" : "AUDIO IN", inX0 + inW / 2, inY - 3);
         fctx.fillStyle = "#22d3ee";
-        fctx.font = "11px 'JetBrains Mono', monospace";
-        fctx.fillText(formatHz(state.testFreq), 57, inY + 14);
+        fctx.font = compactF ? "10px 'JetBrains Mono', monospace" : "11px 'JetBrains Mono', monospace";
+        fctx.fillText(formatHz(state.testFreq), inX0 + inW / 2, inY + 13);
 
         branches.forEach((b) => {
+          const boxL = filterX - boxW / 2;
+          const boxR = filterX + boxW / 2;
+          const drvLeft = drvX - b.size * 0.7;
+
           // Wire from Input to Filter
           fctx.strokeStyle = "rgba(255,255,255,0.18)";
           fctx.lineWidth = 2;
           fctx.beginPath();
-          fctx.moveTo(100, inY);
-          fctx.bezierCurveTo(155, inY, filterX - 95, b.y, filterX - 58, b.y);
+          fctx.moveTo(inX0 + inW, inY);
+          fctx.bezierCurveTo(inX0 + inW + 24, inY, boxL - 24, b.y, boxL, b.y);
           fctx.stroke();
 
           // Wire from Filter to Driver (brightness reflects passed energy!)
@@ -1263,17 +1314,17 @@
           fctx.globalAlpha = 0.2 + b.gain * 0.8;
           fctx.lineWidth = 1.5 + b.gain * 3;
           fctx.beginPath();
-          fctx.moveTo(filterX + 58, b.y);
-          fctx.lineTo(drvX - 42, b.y);
+          fctx.moveTo(boxR, b.y);
+          fctx.lineTo(drvLeft, b.y);
           fctx.stroke();
 
           // Animated energy pulse dots
           for (let p = 0; p < 3; p++) {
             const t = ((state.phase * 0.35 + p / 3) % 1);
-            const px = filterX + 58 + t * (drvX - 42 - (filterX + 58));
+            const px = boxR + t * Math.max(8, drvLeft - boxR);
             fctx.fillStyle = b.color;
             fctx.beginPath();
-            fctx.arc(px, b.y, 2 + b.gain * 3.5, 0, TAU);
+            fctx.arc(px, b.y, 2 + b.gain * 3.2, 0, TAU);
             fctx.fill();
           }
           fctx.globalAlpha = 1;
@@ -1283,27 +1334,32 @@
           fctx.strokeStyle = b.color;
           fctx.lineWidth = 1.8;
           fctx.beginPath();
-          fctx.roundRect(filterX - 58, b.y - 20, 116, 40, 8);
+          fctx.roundRect(boxL, b.y - 19, boxW, 38, 8);
           fctx.fill();
           fctx.stroke();
           fctx.fillStyle = b.color;
-          fctx.font = "700 11px 'JetBrains Mono', monospace";
+          fctx.font = compactF ? "700 10px 'JetBrains Mono', monospace" : "700 11px 'JetBrains Mono', monospace";
           fctx.textAlign = "center";
           fctx.fillText(b.label, filterX, b.y - 2);
           fctx.fillStyle = "#94a3b8";
           fctx.font = "10px 'JetBrains Mono', monospace";
-          fctx.fillText(Math.round(b.gain * 100) + "% pass", filterX, b.y + 13);
+          fctx.fillText(Math.round(b.gain * 100) + "%", filterX, b.y + 12);
 
           // Animated Driver
-          const exc = Math.sin(state.phase * 1.8) * b.gain * 8;
+          const exc = Math.sin(state.phase * 1.8) * b.gain * (compactF ? 5 : 8);
           drawSpeakerCutaway(fctx, drvX, b.y, b.size, exc, {
             color: b.color,
             isTweeter: b.tw
           });
           fctx.fillStyle = "#e2e8f0";
-          fctx.font = "600 11px 'Space Grotesk', sans-serif";
-          fctx.textAlign = "left";
-          fctx.fillText(b.drv, drvX + b.size * 0.45, b.y + 4);
+          fctx.font = "600 10px 'Space Grotesk', sans-serif";
+          if (compactF) {
+            fctx.textAlign = "center";
+            fctx.fillText(b.drv, drvX, b.y + b.size + 13);
+          } else {
+            fctx.textAlign = "left";
+            fctx.fillText(b.drv, drvX + b.size * 0.45, b.y + 4);
+          }
         });
 
         // 2. Bode Plot Canvas
@@ -1529,32 +1585,38 @@
         const { ctx: rctx, w: rw, h: rh } = setupCanvas(routeCanvas);
         rctx.clearRect(0, 0, rw, rh);
 
-        const srcX = 74, srcY = rh * 0.5;
-        const decX = rw * 0.42, decY = rh * 0.5;
-        const subX = rw * 0.8, subY = rh * 0.28;
-        const mainX = rw * 0.8, mainY = rh * 0.72;
+        const compactR = rw < 480;
+        const srcW = compactR ? 78 : 114;
+        const srcX0 = 10;
+        const srcY = rh * 0.5;
+        const decW = compactR ? 104 : 136;
+        const decX = compactR ? rw * 0.44 : rw * 0.42;
+        const decY = rh * 0.5;
+        const subX = compactR ? rw - 48 : rw * 0.78;
+        const subY = rh * 0.28;
+        const mainY = rh * 0.72;
 
         // Input box
         rctx.fillStyle = "rgba(255,255,255,0.05)";
         rctx.strokeStyle = "rgba(255,255,255,0.22)";
         rctx.beginPath();
-        rctx.roundRect(14, srcY - 28, 114, 56, 10);
+        rctx.roundRect(srcX0, srcY - 26, srcW, 52, 10);
         rctx.fill();
         rctx.stroke();
         rctx.fillStyle = "#f1f5f9";
-        rctx.font = "700 11px 'Space Grotesk', sans-serif";
+        rctx.font = compactR ? "700 10px 'Space Grotesk', sans-serif" : "700 11px 'Space Grotesk', sans-serif";
         rctx.textAlign = "center";
-        rctx.fillText("MOVIE / MUSIC", 71, srcY - 5);
+        rctx.fillText(compactR ? "AUDIO" : "MOVIE / MUSIC", srcX0 + srcW / 2, srcY - 4);
         rctx.fillStyle = "#22d3ee";
-        rctx.font = "11px 'JetBrains Mono', monospace";
-        rctx.fillText(formatHz(state.testFreq), 71, srcY + 13);
+        rctx.font = compactR ? "10px 'JetBrains Mono', monospace" : "11px 'JetBrains Mono', monospace";
+        rctx.fillText(formatHz(state.testFreq), srcX0 + srcW / 2, srcY + 13);
 
         // Wire Input -> Decoder
         rctx.strokeStyle = "rgba(255,255,255,0.25)";
         rctx.lineWidth = 2.5;
         rctx.beginPath();
-        rctx.moveTo(128, srcY);
-        rctx.lineTo(decX - 68, decY);
+        rctx.moveTo(srcX0 + srcW, srcY);
+        rctx.lineTo(decX - decW / 2, decY);
         rctx.stroke();
 
         // Decoder box
@@ -1562,55 +1624,64 @@
         rctx.strokeStyle = "#a78bfa";
         rctx.lineWidth = 2;
         rctx.beginPath();
-        rctx.roundRect(decX - 68, decY - 36, 136, 72, 12);
+        rctx.roundRect(decX - decW / 2, decY - 34, decW, 68, 12);
         rctx.fill();
         rctx.stroke();
         rctx.fillStyle = "#a78bfa";
-        rctx.font = "700 11px 'JetBrains Mono', monospace";
+        rctx.font = compactR ? "700 10px 'JetBrains Mono', monospace" : "700 11px 'JetBrains Mono', monospace";
         rctx.fillText("AVR DECODER", decX, decY - 12);
         rctx.fillStyle = "#f1f5f9";
-        rctx.font = "600 11px 'Inter', sans-serif";
-        rctx.fillText("Bass Management", decX, decY + 4);
+        rctx.font = compactR ? "600 10px 'Inter', sans-serif" : "600 11px 'Inter', sans-serif";
+        rctx.fillText(compactR ? "Bass Mgmt" : "Bass Management", decX, decY + 4);
         rctx.fillStyle = "#94a3b8";
         rctx.font = "10px 'JetBrains Mono', monospace";
-        rctx.fillText(`${state.fc} Hz • ${state.speakerSize.toUpperCase()}`, decX, decY + 20);
+        rctx.fillText(`${state.fc}Hz • ${state.speakerSize.toUpperCase()}`, decX, decY + 19);
 
         // Paths from Decoder -> Subwoofer & Mains
         const paths = [
-          { y: subY, gain: subGain, color: "#a78bfa", label: "SUBWOOFER", size: 34 },
-          { y: mainY, gain: mainsGain, color: "#22d3ee", label: "MAIN SPEAKERS", size: 28 }
+          { y: subY, gain: subGain, color: "#a78bfa", label: compactR ? "SUB" : "SUBWOOFER", size: compactR ? 24 : 34 },
+          { y: mainY, gain: mainsGain, color: "#22d3ee", label: compactR ? "MAINS" : "MAIN SPEAKERS", size: compactR ? 20 : 28 }
         ];
 
         paths.forEach((p) => {
+          const decRight = decX + decW / 2;
+          const drvLeft = subX - p.size * 0.72;
           rctx.strokeStyle = p.color;
           rctx.globalAlpha = 0.2 + p.gain * 0.8;
           rctx.lineWidth = 1.5 + p.gain * 3;
           rctx.beginPath();
-          rctx.moveTo(decX + 68, decY);
-          rctx.bezierCurveTo(decX + 110, decY, subX - 90, p.y, subX - 42, p.y);
+          rctx.moveTo(decRight, decY);
+          rctx.bezierCurveTo(decRight + 22, decY, drvLeft - 22, p.y, drvLeft, p.y);
           rctx.stroke();
 
           for (let i = 0; i < 3; i++) {
             const t = (state.phase * 0.35 + i / 3) % 1;
-            const px = (decX + 68) + t * (subX - 42 - (decX + 68));
+            const px = decRight + t * Math.max(8, drvLeft - decRight);
             const py = decY + (p.y - decY) * t;
             rctx.fillStyle = p.color;
             rctx.beginPath();
-            rctx.arc(px, py, 2 + p.gain * 3.5, 0, TAU);
+            rctx.arc(px, py, 2 + p.gain * 3.2, 0, TAU);
             rctx.fill();
           }
           rctx.globalAlpha = 1;
 
-          drawSpeakerCutaway(rctx, subX, p.y, p.size, Math.sin(state.phase * 1.6) * p.gain * 8, {
+          drawSpeakerCutaway(rctx, subX, p.y, p.size, Math.sin(state.phase * 1.6) * p.gain * (compactR ? 5 : 8), {
             color: p.color
           });
-          rctx.fillStyle = "#f1f5f9";
-          rctx.font = "600 11px 'Space Grotesk', sans-serif";
-          rctx.textAlign = "left";
-          rctx.fillText(p.label, subX + 22, p.y - 4);
-          rctx.fillStyle = p.color;
-          rctx.font = "10px 'JetBrains Mono', monospace";
-          rctx.fillText(Math.round(p.gain * 100) + "%", subX + 22, p.y + 12);
+          if (compactR) {
+            rctx.fillStyle = "#f1f5f9";
+            rctx.font = "600 10px 'Space Grotesk', sans-serif";
+            rctx.textAlign = "center";
+            rctx.fillText(`${p.label} (${Math.round(p.gain * 100)}%)`, subX, p.y + p.size + 13);
+          } else {
+            rctx.fillStyle = "#f1f5f9";
+            rctx.font = "600 11px 'Space Grotesk', sans-serif";
+            rctx.textAlign = "left";
+            rctx.fillText(p.label, subX + 22, p.y - 4);
+            rctx.fillStyle = p.color;
+            rctx.font = "10px 'JetBrains Mono', monospace";
+            rctx.fillText(Math.round(p.gain * 100) + "%", subX + 22, p.y + 12);
+          }
         });
 
         // 2. Graph Canvas (20 Hz - 4000 Hz)
@@ -1789,55 +1860,60 @@
         const { ctx: cctx, w: cw, h: ch } = setupCanvas(circuitCanvas);
         cctx.clearRect(0, 0, cw, ch);
 
-        const ampX = 52, ampY = ch / 2;
+        const compactS = cw < 460;
+        const ampW = compactS ? 54 : 76;
+        const ampX0 = 12;
+        const ampY = ch / 2;
         const wY = ch * 0.28, tY = ch * 0.72;
-        const drvX = cw * 0.78;
+        const drvX = compactS ? cw - 44 : cw * 0.78;
+        const badgeW = compactS ? 116 : 155;
+        const badgeX = compactS ? cw * 0.44 - badgeW / 2 : cw * 0.34;
+        const capX = compactS ? cw * 0.44 : cw * 0.45;
 
         // Amp Box
         cctx.fillStyle = "rgba(255,255,255,0.06)";
         cctx.strokeStyle = "rgba(255,255,255,0.3)";
         cctx.lineWidth = 1.6;
         cctx.beginPath();
-        cctx.roundRect(14, ampY - 26, 76, 52, 10);
+        cctx.roundRect(ampX0, ampY - 24, ampW, 48, 10);
         cctx.fill();
         cctx.stroke();
         cctx.fillStyle = "#f1f5f9";
         cctx.font = "700 12px 'Space Grotesk', sans-serif";
         cctx.textAlign = "center";
-        cctx.fillText("AMP", 52, ampY + 4);
+        cctx.fillText("AMP", ampX0 + ampW / 2, ampY + 4);
 
         // Top Branch: Direct to Woofer (No Low-Pass!)
         cctx.strokeStyle = "#34d399";
         cctx.lineWidth = 2.5;
         cctx.beginPath();
-        cctx.moveTo(90, ampY - 10);
-        cctx.lineTo(130, wY);
-        cctx.lineTo(drvX - 40, wY);
+        cctx.moveTo(ampX0 + ampW, ampY - 10);
+        cctx.lineTo(ampX0 + ampW + 22, wY);
+        cctx.lineTo(drvX - 30, wY);
         cctx.stroke();
 
         cctx.fillStyle = "rgba(52, 211, 153, 0.14)";
         cctx.strokeStyle = "#34d399";
         cctx.beginPath();
-        cctx.roundRect(cw * 0.34, wY - 16, 155, 32, 8);
+        cctx.roundRect(badgeX, wY - 15, badgeW, 30, 8);
         cctx.fill();
         cctx.stroke();
         cctx.fillStyle = "#34d399";
-        cctx.font = "600 11px 'JetBrains Mono', monospace";
-        cctx.fillText("FULL-RANGE (No LPF)", cw * 0.34 + 77, wY + 4);
+        cctx.font = compactS ? "600 9.5px 'JetBrains Mono', monospace" : "600 11px 'JetBrains Mono', monospace";
+        cctx.fillText(compactS ? "DIRECT (No LPF)" : "FULL-RANGE (No LPF)", badgeX + badgeW / 2, wY + 4);
 
         // Bottom Branch: Capacitor -> Tweeter
         cctx.strokeStyle = "#22d3ee";
         cctx.lineWidth = 2.5;
         cctx.beginPath();
-        cctx.moveTo(90, ampY + 10);
-        cctx.lineTo(130, tY);
-        cctx.lineTo(cw * 0.42, tY);
-        cctx.moveTo(cw * 0.48, tY);
-        cctx.lineTo(drvX - 40, tY);
+        cctx.moveTo(ampX0 + ampW, ampY + 10);
+        cctx.lineTo(ampX0 + ampW + 22, tY);
+        cctx.lineTo(capX - 10, tY);
+        cctx.moveTo(capX + 10, tY);
+        cctx.lineTo(drvX - 30, tY);
         cctx.stroke();
 
         // Capacitor Symbol
-        const capX = cw * 0.45;
         cctx.strokeStyle = "#fb923c";
         cctx.lineWidth = 3.5;
         cctx.beginPath();
@@ -1847,28 +1923,36 @@
         cctx.lineTo(capX + 10, tY + 18);
         cctx.stroke();
         cctx.fillStyle = "#fb923c";
-        cctx.font = "700 11px 'JetBrains Mono', monospace";
-        cctx.fillText(`CAPACITOR (${state.capUf} µF)`, capX, tY - 26);
+        cctx.font = compactS ? "700 10px 'JetBrains Mono', monospace" : "700 11px 'JetBrains Mono', monospace";
+        cctx.fillText(`CAP (${state.capUf} µF)`, capX, tY - 25);
 
-        drawSpeakerCutaway(cctx, drvX, wY, 34, Math.sin(state.phase) * 5, {
+        drawSpeakerCutaway(cctx, drvX, wY, compactS ? 26 : 34, Math.sin(state.phase) * 5, {
           color: "#34d399",
           breakup: state.peaky ? 0.55 : 0.15,
           phase: state.phase
         });
-        drawSpeakerCutaway(cctx, drvX, tY, 22, Math.sin(state.phase * 2.2) * 3, {
+        drawSpeakerCutaway(cctx, drvX, tY, compactS ? 18 : 22, Math.sin(state.phase * 2.2) * 3, {
           color: "#22d3ee",
           isTweeter: true
         });
-        cctx.fillStyle = "#f1f5f9";
-        cctx.font = "600 11px 'Space Grotesk', sans-serif";
-        cctx.textAlign = "left";
-        cctx.fillText("WOOFER", drvX + 18, wY - 2);
-        cctx.fillStyle = "#94a3b8";
-        cctx.font = "10px 'Inter', sans-serif";
-        cctx.fillText("Natural Roll-off", drvX + 18, wY + 13);
-        cctx.fillStyle = "#f1f5f9";
-        cctx.font = "600 11px 'Space Grotesk', sans-serif";
-        cctx.fillText("TWEETER", drvX + 18, tY + 4);
+        if (compactS) {
+          cctx.fillStyle = "#f1f5f9";
+          cctx.font = "600 10px 'Space Grotesk', sans-serif";
+          cctx.textAlign = "center";
+          cctx.fillText("WOOFER", drvX, wY + 38);
+          cctx.fillText("TWEETER", drvX, tY + 31);
+        } else {
+          cctx.fillStyle = "#f1f5f9";
+          cctx.font = "600 11px 'Space Grotesk', sans-serif";
+          cctx.textAlign = "left";
+          cctx.fillText("WOOFER", drvX + 18, wY - 2);
+          cctx.fillStyle = "#94a3b8";
+          cctx.font = "10px 'Inter', sans-serif";
+          cctx.fillText("Natural Roll-off", drvX + 18, wY + 13);
+          cctx.fillStyle = "#f1f5f9";
+          cctx.font = "600 11px 'Space Grotesk', sans-serif";
+          cctx.fillText("TWEETER", drvX + 18, tY + 4);
+        }
 
         // 2. Graph Canvas
         const { ctx: gctx, w: gw, h: gh } = setupCanvas(graphCanvas);
@@ -2004,18 +2088,20 @@
       <div class="card">
         <div class="card-header">
           <span class="card-title">Quick Reference Table (4Ω Cyan vs 8Ω Orange)</span>
-          <span class="badge">Click any row to apply</span>
+          <span class="badge">Tap any row to apply</span>
         </div>
-        <table class="calc-table">
-          <thead>
-            <tr><th>Cut-off Frequency (f)</th><th>4 Ω Tweeter (µF)</th><th>8 Ω Tweeter (µF)</th><th>Standard Practical Value</th></tr>
-          </thead>
-          <tbody>
-            <tr data-row-f="2000" style="cursor:pointer"><td>2,000 Hz</td><td class="cyan-text">19.9 µF</td><td class="orange-text">10.0 µF</td><td>20 µF / 10 µF</td></tr>
-            <tr data-row-f="3000" class="highlighted" style="cursor:pointer"><td>3,000 Hz</td><td class="cyan-text">13.3 µF</td><td class="orange-text">6.6 µF</td><td>13.3 µF (12–15) / 6.8 µF</td></tr>
-            <tr data-row-f="4000" style="cursor:pointer"><td>4,000 Hz</td><td class="cyan-text">10.0 µF</td><td class="orange-text">5.0 µF</td><td>10 µF / 4.7 µF</td></tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="calc-table">
+            <thead>
+              <tr><th>Cut-off Frequency (f)</th><th>4 Ω Tweeter (µF)</th><th>8 Ω Tweeter (µF)</th><th>Standard Practical Value</th></tr>
+            </thead>
+            <tbody>
+              <tr data-row-f="2000" style="cursor:pointer"><td>2,000 Hz</td><td class="cyan-text">19.9 µF</td><td class="orange-text">10.0 µF</td><td>20 µF / 10 µF</td></tr>
+              <tr data-row-f="3000" class="highlighted" style="cursor:pointer"><td>3,000 Hz</td><td class="cyan-text">13.3 µF</td><td class="orange-text">6.6 µF</td><td>13.3 µF (12–15) / 6.8 µF</td></tr>
+              <tr data-row-f="4000" style="cursor:pointer"><td>4,000 Hz</td><td class="cyan-text">10.0 µF</td><td class="orange-text">5.0 µF</td><td>10 µF / 4.7 µF</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
 
@@ -2159,40 +2245,42 @@
         const { ctx: cctx, w: cw, h: ch } = setupCanvas(circuitCanvas);
         cctx.clearRect(0, 0, cw, ch);
 
+        const compactT = cw < 440;
         const posY = ch * 0.36;
         const negY = ch * 0.78;
-        const drvX = cw * 0.78;
-        const capX = cw * 0.45;
+        const drvX = compactT ? cw - 52 : cw * 0.78;
+        const capX = compactT ? cw * 0.44 : cw * 0.45;
+        const wireStart = compactT ? 66 : 78;
         const accent = state.ohms === 4 ? "#22d3ee" : "#fb923c";
 
         // AMP terminal labels
         cctx.fillStyle = "#f1f5f9";
-        cctx.font = "700 12px 'JetBrains Mono', monospace";
+        cctx.font = compactT ? "700 10.5px 'JetBrains Mono', monospace" : "700 12px 'JetBrains Mono', monospace";
         cctx.textAlign = "left";
-        cctx.fillText("AMP (+)", 18, posY + 4);
+        cctx.fillText("AMP (+)", 12, posY + 4);
         cctx.fillStyle = "#94a3b8";
-        cctx.fillText("AMP (−)", 18, negY + 4);
+        cctx.fillText("AMP (−)", 12, negY + 4);
 
         // Negative wire straight through
         cctx.strokeStyle = "rgba(148,163,184,0.45)";
         cctx.lineWidth = 2;
         cctx.beginPath();
-        cctx.moveTo(78, negY);
-        cctx.lineTo(drvX - 30, negY);
-        cctx.lineTo(drvX - 30, posY + 24);
+        cctx.moveTo(wireStart, negY);
+        cctx.lineTo(drvX - 28, negY);
+        cctx.lineTo(drvX - 28, posY + 24);
         cctx.stroke();
 
         // Positive wire
         cctx.strokeStyle = danger ? "#f43f5e" : accent;
         cctx.lineWidth = 2.8;
         cctx.beginPath();
-        cctx.moveTo(78, posY);
+        cctx.moveTo(wireStart, posY);
         if (state.connected) {
           cctx.lineTo(capX - 12, posY);
           cctx.moveTo(capX + 12, posY);
-          cctx.lineTo(drvX - 36, posY);
+          cctx.lineTo(drvX - 30, posY);
         } else {
-          cctx.lineTo(drvX - 36, posY);
+          cctx.lineTo(drvX - 30, posY);
         }
         cctx.stroke();
 
@@ -2215,13 +2303,13 @@
           cctx.fillText("Blocks Low Freq", capX, posY + 34);
         } else {
           cctx.fillStyle = "#f43f5e";
-          cctx.font = "700 11px 'JetBrains Mono', monospace";
+          cctx.font = compactT ? "700 10px 'JetBrains Mono', monospace" : "700 11px 'JetBrains Mono', monospace";
           cctx.textAlign = "center";
-          cctx.fillText("NO CAPACITOR (BYPASSED)", capX, posY - 14);
+          cctx.fillText(compactT ? "BYPASSED (NO CAP)" : "NO CAPACITOR (BYPASSED)", capX, posY - 14);
         }
 
         const domeExc = Math.sin(state.phase) * 8 * passGain * rawLowStress;
-        drawSpeakerCutaway(cctx, drvX, posY + 6, 36, domeExc, {
+        drawSpeakerCutaway(cctx, drvX, posY + 6, compactT ? 28 : 36, domeExc, {
           color: accent,
           isTweeter: true,
           danger,
@@ -2511,30 +2599,44 @@
         const { ctx: pctx, w: pw, h: ph } = setupCanvas(physCanvas);
         pctx.clearRect(0, 0, pw, ph);
 
+        const compactW = pw < 440;
+        const textX = compactW ? 132 : 190;
+        const maxTextW = Math.max(120, pw - textX - 12);
+
         const breakupThresh = 2600 * (6.5 / state.coneInch);
         const lpfScale = state.lpfOn ? clamp(Math.pow(10, lpMagDb(state.freq, state.lpfFc, 2) / 20), 0.04, 1) : 1;
         const breakupAmt = clamp((state.freq - breakupThresh * 0.7) / breakupThresh, 0, 1.2) * lpfScale;
         const exc = Math.sin(state.phase) * clamp(Math.pow(200 / state.freq, 0.35), 0.25, 1.4) * 10 * lpfScale;
 
         // Top half: Cone motion
-        drawSpeakerCutaway(pctx, 108, ph * 0.27, 52, exc, {
+        drawSpeakerCutaway(pctx, compactW ? 68 : 108, ph * 0.27, compactW ? 40 : 52, exc, {
           color: breakupAmt > 0.35 ? "#f43f5e" : "#34d399",
           breakup: breakupAmt,
           phase: state.phase
         });
 
         pctx.fillStyle = "#e2e8f0";
-        pctx.font = "600 12px 'Space Grotesk', sans-serif";
+        pctx.font = compactW ? "600 11px 'Space Grotesk', sans-serif" : "600 12px 'Space Grotesk', sans-serif";
         pctx.textAlign = "left";
-        pctx.fillText(breakupAmt > 0.35 ? "≈ Cone Breakup (Uneven Flexing)" : "✓ Rigid Pistonic Motion", 190, ph * 0.22);
+        drawWrappedText(
+          pctx,
+          breakupAmt > 0.35 ? "≈ Cone Breakup (Uneven Flexing)" : "✓ Rigid Pistonic Motion",
+          textX,
+          ph * 0.19,
+          maxTextW,
+          14
+        );
         pctx.fillStyle = "#94a3b8";
-        pctx.font = "11px 'Inter', sans-serif";
-        pctx.fillText(
+        pctx.font = compactW ? "10.5px 'Inter', sans-serif" : "11px 'Inter', sans-serif";
+        drawWrappedText(
+          pctx,
           breakupAmt > 0.35
             ? "Cone flexes in standing waves instead of moving uniformly."
             : "Entire cone moves forward & back as one solid piston.",
-          190,
-          ph * 0.31
+          textX,
+          ph * 0.30,
+          maxTextW,
+          14
         );
 
         // Divider
@@ -2547,8 +2649,8 @@
         // Bottom half: Dispersion Beam Radiation
         const beamDeg = beamAngleDeg(state.freq);
         const halfRad = (beamDeg * Math.PI) / 360;
-        const srcX = 95, srcY = ph * 0.77;
-        const maxR = Math.min(pw - 140, 260);
+        const srcX = compactW ? 52 : 95, srcY = ph * 0.77;
+        const maxR = Math.min(pw - srcX - 24, 240);
 
         // Beam cone shadow
         const grad = pctx.createRadialGradient(srcX, srcY, 10, srcX, srcY, maxR);
@@ -2578,16 +2680,19 @@
         pctx.fillRect(srcX - 8, srcY - 14, 10, 28);
 
         pctx.fillStyle = "#e2e8f0";
-        pctx.font = "600 12px 'Space Grotesk', sans-serif";
-        pctx.fillText(`↗ Sound Dispersion Angle: ${Math.round(beamDeg)}°`, 190, ph * 0.65);
+        pctx.font = compactW ? "600 11px 'Space Grotesk', sans-serif" : "600 12px 'Space Grotesk', sans-serif";
+        drawWrappedText(pctx, `↗ Dispersion Angle: ${Math.round(beamDeg)}°`, textX, ph * 0.63, maxTextW, 14);
         pctx.fillStyle = "#94a3b8";
-        pctx.font = "11px 'Inter', sans-serif";
-        pctx.fillText(
+        pctx.font = compactW ? "10.5px 'Inter', sans-serif" : "11px 'Inter', sans-serif";
+        drawWrappedText(
+          pctx,
           beamDeg < 90
-            ? "High frequencies beam straight ahead (off-axis sound drops!)."
+            ? "High frequencies beam straight ahead (off-axis drops)."
             : "Low frequencies spread wide across the room.",
-          190,
-          ph * 0.74
+          textX,
+          ph * 0.73,
+          maxTextW,
+          14
         );
 
         // 2. Frequency Response Graph
