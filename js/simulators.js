@@ -815,7 +815,7 @@
       { id: "sub", name: "Subwoofer", range: "20–100 Hz", fLo: 22, fHi: 110, size: 54, color: "#a78bfa", tweeter: false },
       { id: "woof", name: "Woofer", range: "60 Hz–3 kHz", fLo: 60, fHi: 3000, size: 44, color: "#34d399", tweeter: false },
       { id: "mid", name: "Midrange", range: "300 Hz–5 kHz", fLo: 300, fHi: 5000, size: 34, color: "#fb923c", tweeter: false },
-      { id: "tweet", name: "Tweeter", range: "2–20 kHz", fLo: 2000, fHi: 20000, size: 25, color: "#22d3ee", tweeter: true }
+      { id: "tweet", name: "Tweeter", range: "2–20 kHz", fLo: 2000, fHi: 24000, size: 25, color: "#22d3ee", tweeter: true }
     ];
 
     function driverDb(d, f) {
@@ -976,7 +976,6 @@
           const cy = cellY + rowH * (isMobileGrid ? 0.36 : 0.42);
           const db = driverDb(d, state.freq);
           const normAmp = clamp(Math.pow(10, db / 20), 0.03, 1);
-          const isLowForTiny = state.freq < d.fLo * 0.5;
           const exc = Math.sin(state.phase) * (drawSize * 0.24) * normAmp * (state.freq < 180 ? 1.25 : 0.7);
           const breakup = !d.tweeter && state.freq > d.fHi * 0.85 ? clamp((state.freq - d.fHi * 0.85) / d.fHi, 0, 0.9) : 0;
 
@@ -995,8 +994,7 @@
             subLabel: d.range,
             breakup,
             phase: state.phase,
-            isTweeter: d.tweeter,
-            danger: d.tweeter && isLowForTiny
+            isTweeter: d.tweeter
           });
 
           // Output Meter Bar at bottom of cell
@@ -1035,6 +1033,20 @@
             else gctx.lineTo(x, y);
           }
           gctx.stroke();
+        });
+
+        // Color Legend
+        gctx.font = "600 10.5px 'JetBrains Mono', monospace";
+        gctx.textBaseline = "middle";
+        let lx = x0 + 8;
+        const ly = y0 + 12;
+        drivers.forEach((d) => {
+          gctx.fillStyle = d.color;
+          gctx.fillRect(lx, ly - 4, 10, 8);
+          gctx.fillStyle = "#e2e8f0";
+          gctx.textAlign = "left";
+          gctx.fillText(d.name, lx + 14, ly);
+          lx += gctx.measureText(d.name).width + 28;
         });
 
         // Probe line
